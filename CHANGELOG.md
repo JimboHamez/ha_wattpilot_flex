@@ -10,6 +10,15 @@ for attribution.
 
 ## [Unreleased]
 
+## [1.2.0b1] - 2026-12-12
+
+A pre-release for testing, raised by #50. It adds a *Charging Permission* binary sensor and makes
+entities go unavailable when the charger connection drops. It has only been tested on a Wattpilot
+Flex Home 22 kW running firmware 43.5, so reports from other models and firmware are welcome. To
+install it, open the repository in HACS, choose *Redownload* (or *Download*) and pick `v1.2.0b1`
+under *Need a different version?*, or turn on the repository's pre-release switch so that HACS
+offers betas. Nothing to do when updating.
+
 ### Added
 - A *Charging Permission* binary sensor (`alw`), the charger's own verdict on whether the car may
   charge right now (#51). It is on when charging is allowed, and *ChargingReason* still says why.
@@ -948,7 +957,8 @@ Assistant Integration Quality Scale.
   (services registered in `async_setup`).
 - `manifest.json`: added `integration_type` and `issue_tracker`, and sorted keys.
 
-[Unreleased]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.2.0b1...HEAD
+[1.2.0b1]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.1.0...v1.2.0b1
 [1.1.0]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v0.12.3...v1.0.0
