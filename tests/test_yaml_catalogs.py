@@ -21,7 +21,7 @@ import yaml
 from .conftest import COMPONENT_DIR
 
 # Platforms whose YAML top-level key must match the file name.
-PLATFORMS = ["sensor", "switch", "select", "number", "button", "update"]
+PLATFORMS = ["sensor", "switch", "select", "number", "button", "update", "binary_sensor"]
 VALID_SOURCES = {"property", "attribute", "namespacelist"}
 
 

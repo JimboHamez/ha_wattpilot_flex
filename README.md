@@ -76,8 +76,8 @@ What people actually use this for:
   app's slider to follow — see [Known limitations](#known-limitations)).
 * **See what the wallbox is doing, and record it.** *Charging Power*, *Totally Charged* and
   *Connection Charged* are proper energy/power entities, so they slot straight into the Energy
-  dashboard and long-term statistics; *ChargingReason* tells you why charging is (not) running
-  right now.
+  dashboard and long-term statistics; *Charging Permission* says whether the charger allows
+  charging right now, and *ChargingReason* tells you why charging is (not) running.
 * **Keep a Wattpilot GO usable.** The `disconnect_charger` / `reconnect_charger` actions free
   the charger's single WebSocket session so the phone app can take over, then take it back.
 

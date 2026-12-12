@@ -79,7 +79,7 @@ There is no build step (it is an HA custom component, copied into `config/custom
     client) and skips cleanly if those deps are absent. Roughly by target: `test_init.py` (entry
     setup/teardown and every failure branch), `test_utils.py`, `test_services.py`,
     `test_entity_base.py` (gating, availability, poll/push), `test_platform_setup.py` (the shared
-    per-platform setup skeleton, parametrized over all six), `test_platform_entities.py` (what each
+    per-platform setup skeleton, parametrized over all seven), `test_platform_entities.py` (what each
     platform does with a value), `test_config_flow.py` / `test_options_flow.py`,
     `test_availability.py`, `test_diagnostics.py`, `test_icons.py`, `test_setup.py`.
   - `conftest.py` provides `MockCharger` / `mock_charger` / `make_charger` — a fake charger with
@@ -190,7 +190,8 @@ property/coercion behaviour but genuinely writes settings — see the Build/Test
 
 ### Data-driven entities (the core pattern)
 Entities are **not hard-coded**. Each platform has a matching YAML catalog next to its Python
-file (`sensor.yaml`, `switch.yaml`, `select.yaml`, `number.yaml`, `button.yaml`, `update.yaml`).
+file (`sensor.yaml`, `switch.yaml`, `select.yaml`, `number.yaml`, `button.yaml`, `update.yaml`,
+`binary_sensor.yaml`).
 **To add or change an entity, edit the YAML** — you usually do not touch Python.
 `sensor.yaml`'s header comment documents every supported field
 (`source`, `id`, `uid`, `enum`, `firmware`, `variant`, `connection`, `value_id`, `namespace_id`,
@@ -217,7 +218,10 @@ its entity class plus two knobs — `source` (a value source forced onto every d
 `sensor` passes none, because its source varies per definition) and `required` (the keys a
 definition must carry; only `update` extends the `("id", "source")` default). A definition whose
 entity fails a gate sets `_init_failed` and is skipped there. Adding a platform means adding a
-YAML catalog and an entity class, not another copy of the loop.
+YAML catalog and an entity class, not another copy of the loop, plus the platform name in
+`const.py::SUPPORTED_PLATFORMS` and in the `PLATFORMS` lists that `test_icons.py`,
+`test_translations.py`, `test_yaml_catalogs.py` and `test_platform_setup.py` each hard-code (the
+first three stay free of the integration import, so they cannot read `const.py`).
 
 A `select` takes its options from a static dict (`options:`, slug-translated in `strings.json`),
 or — `options_property:` — from a list property the charger reports (`clp` for the
@@ -382,8 +386,9 @@ Always go through the `utils.py` helpers rather than touching the charger object
   object plus the supplied fields — see `schedule.py`).
 
 ### Platforms
-Registered in `const.py::SUPPORTED_PLATFORMS` (a tuple): `button`, `number`, `select`, `sensor`,
-`switch`, `update`. `diagnostics.py` provides the redacted diagnostics download. `manifest.json`
+Registered in `const.py::SUPPORTED_PLATFORMS` (a tuple): `binary_sensor`, `button`, `number`,
+`select`, `sensor`, `switch`, `update`. `binary_sensor` (since #51) reuses the switch's
+true/false value sets (`switch.py::TRUE_VALUES` / `FALSE_VALUES`). `diagnostics.py` provides the redacted diagnostics download. `manifest.json`
 declares **no** `dependencies` — `async_forward_entry_setups` loads the platforms itself, and
 that key is for integrations that must be set up before this one; do not re-add the platform
 names to it.
@@ -474,6 +479,7 @@ to the Default / Eco / Next Trip modes shown in `select.yaml`.
 | `car` | Car charging state (Unknown / Idle / Charging / WaitCar / Complete / Error) |
 | `carConnected` *(attr)* | Plug state (no car / charging / ready / complete) |
 | `AccessState` *(attr)* | Access mode (open / locked / auto) |
+| `alw` | Whether the charger allows the car to charge right now: its own verdict, combining access control, force state, schedule, price rule and (in Eco mode) PV surplus and the home-battery settings. The *Charging Permission* binary sensor. Sent only when it changes (verified on a Flex, fw 43.5), so its last report can be old while the value is current — see #50 |
 | `modelStatus` | Reason charging is (dis)allowed right now — read-only |
 | `nrg` | Live charging power (W); also a list of per-phase voltage/current/power values |
 | `wh` | Energy charged since the car was connected (Wh) |

@@ -275,6 +275,11 @@
       "onv": {
         "default": "mdi:update"
       }
+    },
+    "binary_sensor": {
+      "alw": {
+        "default": "mdi:ev-station"
+      }
     }
   }
 }

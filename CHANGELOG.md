@@ -10,6 +10,14 @@ for attribution.
 
 ## [Unreleased]
 
+### Added
+- A *Charging Permission* binary sensor (`alw`), the charger's own verdict on whether the car may
+  charge right now (#51). It is on when charging is allowed, and *ChargingReason* still says why.
+  It needed a new `binary_sensor` platform, which upstream added after this project split off.
+  The charger reports `alw` only when it changes, so the sensor's last report can be old while
+  its value is still current: see #50 for what that means for automations that check how fresh
+  it is.
+
 ### Changed
 - README: new screenshots of the device page, taken on a Wattpilot Flex running this integration,
   replace the three from the original project (which showed the old `wattpilot` actions and

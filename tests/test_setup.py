@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 pytest.importorskip("pytest_homeassistant_custom_component")
-from homeassistant.const import CONF_IP_ADDRESS, CONF_PASSWORD
+from homeassistant.const import CONF_IP_ADDRESS, CONF_PASSWORD, STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
@@ -30,7 +30,17 @@ def _enable_custom_integrations(enable_custom_integrations):
 async def test_setup_stores_runtime_data_and_push_updates_entity(hass, make_charger):
     """Setup stores runtime data; a charger property push updates the entity."""
     charger = make_charger(
-        props={"tma": 5.0, "car": 1, "amp": 6, "nrg": [0] * 16, "frc": 0, "typ": "model", "var": 11, "sse": "SN"},
+        props={
+            "alw": False,
+            "tma": 5.0,
+            "car": 1,
+            "amp": 6,
+            "nrg": [0] * 16,
+            "frc": 0,
+            "typ": "model",
+            "var": 11,
+            "sse": "SN",
+        },
         serial="SN",
         name="WB",
     )
@@ -61,11 +71,20 @@ async def test_setup_stores_runtime_data_and_push_updates_entity(hass, make_char
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "42.0"
 
+    # The charging-permission binary sensor is seeded from the charger and follows its pushes.
+    alw_id = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, "SN-alw")
+    assert alw_id is not None
+    assert hass.states.get(alw_id).state == STATE_OFF
+    await charger._property_callbacks[0]("alw", True)
+    await hass.async_block_till_done()
+    assert hass.states.get(alw_id).state == STATE_ON
+
     # icon-translations: entities carry no _attr_icon; Home Assistant loads the
     # icons from icons.json instead and the frontend resolves them per
     # translation key, so the loading is what has to hold here.
     served = (await async_get_icons(hass, "entity", integrations=[DOMAIN]))[DOMAIN]
     assert served["sensor"]["tma"] == {"default": "mdi:thermometer"}
+    assert served["binary_sensor"]["alw"] == {"default": "mdi:ev-station"}
     assert hass.states.get(entity_id).attributes.get("icon") is None
 
     assert await hass.config_entries.async_unload(entry.entry_id)

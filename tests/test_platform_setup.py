@@ -3,7 +3,7 @@
 Every platform's ``async_setup_entry`` follows the same shape: read the YAML
 catalog, pull the charger out of the entry runtime data, build one entity per
 definition. These tests drive that skeleton — including the failure branches,
-which log and return rather than raising — for all six platforms at once.
+which log and return rather than raising — for all seven platforms at once.
 """
 
 from __future__ import annotations
@@ -17,11 +17,11 @@ import pytest
 pytest.importorskip("pytest_homeassistant_custom_component")
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wattpilot_flex import button, catalog, number, select, sensor, switch, update
+from custom_components.wattpilot_flex import binary_sensor, button, catalog, number, select, sensor, switch, update
 from custom_components.wattpilot_flex.const import DOMAIN
 from custom_components.wattpilot_flex.models import WattpilotRuntimeData
 
-PLATFORMS = [button, number, select, sensor, switch, update]
+PLATFORMS = [binary_sensor, button, number, select, sensor, switch, update]
 PLATFORM_IDS = [module.platform for module in PLATFORMS]
 
 # The setup skeleton itself now lives in catalog.py, so that is where its
@@ -29,6 +29,7 @@ PLATFORM_IDS = [module.platform for module in PLATFORMS]
 CATALOG_LOGGER = "custom_components.wattpilot_flex.catalog"
 
 CHARGER_PROPS = {
+    "alw": False,
     "amp": 6,
     "car": 1,
     "cae": False,

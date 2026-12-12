@@ -20,7 +20,7 @@ from homeassistant.util import slugify
 
 from .conftest import COMPONENT_DIR
 
-PLATFORMS = ["button", "number", "select", "sensor", "switch", "update"]
+PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor", "switch", "update"]
 
 
 def _icons() -> dict:
