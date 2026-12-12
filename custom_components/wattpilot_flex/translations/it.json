@@ -737,6 +737,15 @@
             "onv": {
                 "name": "Aggiornamento del firmware"
             }
+        },
+        "binary_sensor": {
+            "alw": {
+                "name": "Autorizzazione alla ricarica",
+                "state": {
+                    "off": "Non consentita",
+                    "on": "Consentita"
+                }
+            }
         }
     },
     "exceptions": {

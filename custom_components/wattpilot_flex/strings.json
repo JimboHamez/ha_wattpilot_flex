@@ -737,6 +737,15 @@
             "onv": {
                 "name": "Firmware Update"
             }
+        },
+        "binary_sensor": {
+            "alw": {
+                "name": "Charging Permission",
+                "state": {
+                    "off": "Not allowed",
+                    "on": "Allowed"
+                }
+            }
         }
     },
     "exceptions": {

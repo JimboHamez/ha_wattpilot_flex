@@ -737,6 +737,15 @@
             "onv": {
                 "name": "Firmware-update"
             }
+        },
+        "binary_sensor": {
+            "alw": {
+                "name": "Laadtoestemming",
+                "state": {
+                    "off": "Niet toegestaan",
+                    "on": "Toegestaan"
+                }
+            }
         }
     },
     "exceptions": {

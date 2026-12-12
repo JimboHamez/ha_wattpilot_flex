@@ -1,0 +1,29 @@
+# description: YAML configuration file - holding predefined entities
+#   see: https://github.com/goecharger/go-eCharger-API-v2/blob/main/API_KEYS_FIRMWARE/apikeys-de.md
+
+binary_sensor:
+
+#  - id: <name of the charger prop to read - this ALWAYS has to be a property, not attribute>
+#    uid: <optional: unique ID postfix - required if mutliple entities wiht same <id> value exist>
+#    name: <optional: name of the binary sensor within HA>
+#    description: <optional: key within HA>
+#    (icons are not set here: they live in icons.json, keyed by the entity's uid/id)
+#    enabled: <optional: if set to False entity is by default disabled>
+#    device_class: <optional: binary sensor device class within HA>
+#    entity_category: <optional: key within HA>
+#    firmware: <optional string ">=1.1" | "<=1.1" | "==1.1" | "<1.1" | ">1.1" to setup entity only if charger firmware matches>
+#    variant: <optional string "11 / 22" to setup entity only if charger variant matches 11kW version or 22kW version>
+#    connection: <optional string "cloud / local" to setup entity only if charger connection type matches>
+#    default_state: <optional value to use as default state for "None"/"Null" charger properties - the default is STATE_UNKNOWN.
+#                    Never set it to a value the charger really reports: an entity whose value equals its default state
+#                    keeps polling, and each poll rewrites the cached value as if the charger had just reported it.>
+
+# The charger's own verdict on whether the car may charge right now. It combines
+# access control, the force state, the schedule, the price rule and, in Eco
+# mode, PV surplus against 'fst' and the home-battery settings; 'modelStatus'
+# (the ChargingReason sensor) gives the reason. The charger sends it only when
+# it changes (verified on a Flex, fw 43.5), so its last report can be old while
+# the value is still current.
+  - id: alw
+    name: "Charging Permission"
+    description: "Whether the charger allows the car to charge right now"

@@ -19,6 +19,7 @@ from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.wattpilot_flex import button as button_mod
+from custom_components.wattpilot_flex.binary_sensor import ChargerBinarySensor
 from custom_components.wattpilot_flex.button import ChargerButton
 from custom_components.wattpilot_flex.number import ChargerNumber
 from custom_components.wattpilot_flex.select import ChargerSelect
@@ -105,6 +106,92 @@ async def test_button_does_not_poll(make_charger):
     entity = _build(ChargerButton, "button", "frc1", charger)
 
     assert await entity.async_local_poll() is None
+
+
+# --- binary sensor ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(True, STATE_ON), ("true", STATE_ON), (1, STATE_ON), (False, STATE_OFF), ("false", STATE_OFF), (0, STATE_OFF)],
+)
+async def test_binary_sensor_maps_charger_values_to_states(make_charger, raw, expected):
+    """Truthy and falsy charger values become on/off states."""
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+
+    assert await entity._async_update_validate_platform_state(raw) == expected
+
+
+async def test_binary_sensor_reports_an_unmappable_value(make_charger, caplog):
+    """A value that is neither true nor false becomes unknown, with a warning."""
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+
+    with caplog.at_level(logging.WARNING, logger="custom_components.wattpilot_flex.binary_sensor"):
+        assert await entity._async_update_validate_platform_state("maybe") == STATE_UNKNOWN
+
+    assert any("not valid for binary sensor platform" in r.getMessage() for r in caplog.records)
+
+
+async def test_binary_sensor_passes_through_unknown(make_charger):
+    """An unknown state stays unknown instead of being coerced."""
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+
+    assert await entity._async_update_validate_platform_state(STATE_UNKNOWN) == STATE_UNKNOWN
+
+
+async def test_binary_sensor_validation_failure_is_logged(make_charger, caplog):
+    """An unexpected error while validating is logged with a traceback, and the value is dropped."""
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+
+    class _Unprintable:
+        def __str__(self) -> str:
+            raise RuntimeError("boom")
+
+    with caplog.at_level(logging.ERROR, logger="custom_components.wattpilot_flex.binary_sensor"):
+        assert await entity._async_update_validate_platform_state(_Unprintable()) is None
+
+    [record] = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert "_async_update_validate_platform_state failed: boom" in record.getMessage()
+    assert record.exc_info is not None
+
+
+async def test_binary_sensor_is_on_follows_the_state(make_charger):
+    """is_on mirrors the validated state, and the state follows is_on."""
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+
+    assert entity.is_on is None
+    assert entity.state is None
+    entity._binary_state = STATE_ON
+    assert entity.is_on is True
+    assert entity.state == STATE_ON
+    entity._binary_state = STATE_OFF
+    assert entity.is_on is False
+    assert entity.state == STATE_OFF
+
+
+async def test_binary_sensor_stops_polling_once_it_has_a_real_value(make_charger):
+    """A reported True or False is never the default state, so the entity then waits for pushes.
+
+    Polling rewrites the cached value, which would move last_reported forward
+    without a new report from the charger (issue #51).
+    """
+    charger = make_charger(props={"alw": False, "typ": "m", "var": 11})
+    entity = _build(ChargerBinarySensor, "binary_sensor", "alw", charger)
+    entity.async_write_ha_state = MagicMock()
+
+    assert entity.should_poll is True
+    await entity.async_local_poll()
+    assert entity.is_on is False
+    assert entity.should_poll is False
+
+    await entity.async_local_push(True)
+    assert entity.is_on is True
+    assert entity.should_poll is False
 
 
 # --- switch -------------------------------------------------------------------

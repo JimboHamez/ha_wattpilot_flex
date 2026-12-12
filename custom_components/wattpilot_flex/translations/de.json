@@ -737,6 +737,15 @@
             "onv": {
                 "name": "Firmware-Update"
             }
+        },
+        "binary_sensor": {
+            "alw": {
+                "name": "Ladefreigabe",
+                "state": {
+                    "off": "Nicht erlaubt",
+                    "on": "Erlaubt"
+                }
+            }
         }
     },
     "exceptions": {
