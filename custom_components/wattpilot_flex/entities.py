@@ -22,6 +22,7 @@ from .utils import (
     async_GetChargerProp,
     async_SetChargerProp,
     charger_serial,
+    connection_state_signal,
     legacy_unique_prefix,
     property_update_signal,
 )
@@ -250,8 +251,19 @@ class ChargerPlatformEntity(Entity):
         tick is up to 30 seconds away, so an entity would otherwise sit at
         'unknown' after every restart even though the value is already known.
         Seed it from the charger straight away.
+
+        Every entity also listens for the entry's connection-state signal, so that
+        it writes its state when the charger connection drops or returns and its
+        availability follows the connection.
         """
         await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                connection_state_signal(self._entry.entry_id),
+                self._handle_connection_change,
+            )
+        )
         if self._source == "property":
             self.async_on_remove(
                 async_dispatcher_connect(
@@ -266,6 +278,12 @@ class ChargerPlatformEntity(Entity):
     def _handle_property_update(self, value: Any) -> None:
         """Handle a dispatched property update by pushing the new state."""
         self.hass.async_create_task(self.async_local_push(value))
+
+    @callback
+    def _handle_connection_change(self) -> None:
+        """Write the state again so that ``available`` reflects the new connection state."""
+        _LOGGER.debug("%s - %s: _handle_connection_change", self._charger_id, self._identifier)
+        self.async_write_ha_state()
 
     def _check_firmware_supported(self) -> bool:
         """Return if the current charger firmware supports this entity."""

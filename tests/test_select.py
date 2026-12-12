@@ -16,7 +16,7 @@ import yaml
 
 from custom_components.wattpilot_flex import select as _select_mod
 from custom_components.wattpilot_flex.select import ChargerSelect
-from custom_components.wattpilot_flex.utils import property_update_signal
+from custom_components.wattpilot_flex.utils import connection_state_signal, property_update_signal
 
 _SELECT_YAML = os.path.join(os.path.dirname(_select_mod.__file__), "select.yaml")
 with open(_SELECT_YAML, encoding="utf-8") as _handle:
@@ -170,8 +170,11 @@ async def test_preset_select_subscribes_to_clp_on_add(make_charger):
     ):
         await entity.async_added_to_hass()
 
-    connect_base.assert_called_once()
-    assert connect_base.call_args.args[1] == property_update_signal("e1", "amp")
+    # The base class subscribes to the entry's connection signal and the state property.
+    assert [c.args[1] for c in connect_base.call_args_list] == [
+        connection_state_signal("e1"),
+        property_update_signal("e1", "amp"),
+    ]
     connect_select.assert_called_once()
     assert connect_select.call_args.args[1] == property_update_signal("e1", "clp")
 

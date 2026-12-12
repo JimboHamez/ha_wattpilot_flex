@@ -25,10 +25,12 @@ CONF_SERIAL: Final = "serial"
 
 DEFAULT_TIMEOUT: Final = 15
 
-# How often the charger connection state is sampled to log availability changes.
-# Matches Home Assistant's default entity scan interval, so an entity going
-# unavailable and the log entry explaining why land at roughly the same time.
-AVAILABILITY_SCAN_INTERVAL: Final = timedelta(seconds=30)
+# How often the charger connection state is sampled. A change is logged and
+# makes every entity of the entry write its state, so that push-updated entities
+# go unavailable instead of showing their last value through an outage. The
+# client waits at least 5 s before it reconnects, so sampling at that interval
+# catches nearly every drop. A sample only reads two attributes.
+AVAILABILITY_SCAN_INTERVAL: Final = timedelta(seconds=5)
 
 # Consecutive password rejections during setup tolerated before a reauth flow is
 # started. A just-re-powered charger can briefly reject the (correct) password
