@@ -7,18 +7,20 @@ asserts the update reaches the entity through the dispatcher.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 pytest.importorskip("pytest_homeassistant_custom_component")
-from homeassistant.const import CONF_IP_ADDRESS, CONF_PASSWORD
+from homeassistant.const import CONF_IP_ADDRESS, CONF_PASSWORD, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.wattpilot_flex.const import CONF_CONNECTION, CONF_LOCAL, DOMAIN
+from custom_components.wattpilot_flex.const import AVAILABILITY_SCAN_INTERVAL, CONF_CONNECTION, CONF_LOCAL, DOMAIN
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +69,42 @@ async def test_setup_stores_runtime_data_and_push_updates_entity(hass, make_char
     served = (await async_get_icons(hass, "entity", integrations=[DOMAIN]))[DOMAIN]
     assert served["sensor"]["tma"] == {"default": "mdi:thermometer"}
     assert hass.states.get(entity_id).attributes.get("icon") is None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_push_entities_follow_the_connection_state(hass, make_charger):
+    """A push-updated entity goes unavailable when the connection drops, and returns with it.
+
+    The charger pushes nothing while it is offline, so the entity only learns of
+    the drop through the connection monitor's signal (issue #52).
+    """
+    charger = make_charger(props={"tma": 5.0, "car": 1, "typ": "model", "var": 11, "sse": "SN"}, serial="SN", name="WB")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_CONNECTION: CONF_LOCAL, CONF_IP_ADDRESS: "1.2.3.4", "friendly_name": "WB", CONF_PASSWORD: "p"},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.wattpilot_flex.async_ConnectCharger", new=AsyncMock(return_value=charger)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "SN-tma")
+    assert entity_id is not None
+    await charger._property_callbacks[0]("tma", 42.0)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "42.0"
+
+    charger.connected = False
+    async_fire_time_changed(hass, dt_util.utcnow() + AVAILABILITY_SCAN_INTERVAL + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+
+    charger.connected = True
+    async_fire_time_changed(hass, dt_util.utcnow() + 2 * AVAILABILITY_SCAN_INTERVAL + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "42.0"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

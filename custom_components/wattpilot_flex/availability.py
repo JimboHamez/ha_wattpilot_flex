@@ -1,4 +1,4 @@
-"""Connection availability logging for the Fronius Wattpilot integration."""
+"""Connection availability tracking for the Fronius Wattpilot integration."""
 
 from __future__ import annotations
 
@@ -6,9 +6,11 @@ import logging
 from typing import TYPE_CHECKING, Final
 
 from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import AVAILABILITY_SCAN_INTERVAL, DEFAULT_NAME
+from .utils import connection_state_signal
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -36,12 +38,17 @@ def charger_available(charger: Wattpilot) -> bool:
 
 
 class ChargerConnectionMonitor:
-    """Log once when a charger becomes unavailable and once when it returns.
+    """Act once when a charger becomes unavailable and once when it returns.
 
     The ``wattpilot_api`` client reconnects its WebSocket on its own and offers
     no connection-state callback, so the state is sampled on a timer. Only
-    transitions are logged: a charger that stays offline for hours produces one
-    warning, not one per sample.
+    transitions are acted on: a charger that stays offline for hours produces
+    one warning, not one per sample.
+
+    Each transition is also sent as ``connection_state_signal`` so that every
+    entity of the entry writes its state again. An entity updated by push only
+    reads ``available`` when it writes, and the charger pushes nothing while it
+    is offline, so without the signal it would keep showing its last value.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str, charger: Wattpilot) -> None:
@@ -70,7 +77,7 @@ class ChargerConnectionMonitor:
         return async_track_time_interval(self._hass, self._async_check, AVAILABILITY_SCAN_INTERVAL)
 
     async def _async_check(self, now: datetime | None = None) -> None:
-        """Sample the connection state and log a change since the last sample."""
+        """Sample the connection state, and log and signal a change since the last sample."""
         try:
             available = charger_available(self._charger)
             if available is self._available:
@@ -85,6 +92,7 @@ class ChargerConnectionMonitor:
                     self._entry_id,
                     name,
                 )
+            async_dispatcher_send(self._hass, connection_state_signal(self._entry_id))
             return None
         except Exception as e:
             _LOGGER.exception(

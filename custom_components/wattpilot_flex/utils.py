@@ -110,6 +110,18 @@ def property_update_signal(entry_id: str, identifier: str) -> str:
     return f"{DOMAIN}_{entry_id}_property_{identifier}"
 
 
+def connection_state_signal(entry_id: str) -> str:
+    """Return the dispatcher signal sent when a charger connection drops or returns.
+
+    Args:
+        entry_id: The config entry id of the charger.
+
+    Returns:
+        The signal name, distinct from every ``property_update_signal`` name.
+    """
+    return f"{DOMAIN}_{entry_id}_connection"
+
+
 async def async_ProgrammingDebug(obj: object, show_all: bool = False) -> None:
     """Async: return all attributes of a specific object."""
     try:
