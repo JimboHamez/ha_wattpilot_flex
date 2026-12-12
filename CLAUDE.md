@@ -287,13 +287,18 @@ All platform entities subclass this. It centralizes:
   in `const.py::EVENT_PROPS` (`ftt` only), and drives optional property-change debug logging.
   Events are recorded and reach every subscriber, so never add a secret there: `cak` (the go-e
   cloud API key) was in the list until the HACS review flagged it.
-- **Availability logging:** the client reconnects its WebSocket on its own and exposes no
+- **Availability:** the client reconnects its WebSocket on its own and exposes no
   connection-state callback, so `availability.py::ChargerConnectionMonitor` samples
-  `connected` / `properties_initialized` every `const.py::AVAILABILITY_SCAN_INTERVAL` (30 s) and
-  logs *only transitions* — one warning when the connection drops, one info when it returns
-  (the quality-scale `log-when-unavailable` rule). `charger_available()` in the same module is
-  the shared predicate; `entities.py::available` checks the same two flags per entity, at debug
-  level. Started in `async_setup_entry`, its cancel callable is stored in
+  `connected` / `properties_initialized` every `const.py::AVAILABILITY_SCAN_INTERVAL` (5 s) and
+  acts on *only transitions*. It logs one warning when the connection drops and one info when it
+  returns (the quality-scale `log-when-unavailable` rule). It also sends
+  `utils.py::connection_state_signal(entry_id)`, which every entity subscribes to in
+  `async_added_to_hass` and answers by writing its state (`entity-unavailable`). That signal is
+  the only way a push-updated entity learns of a drop: it reads `available` only when it writes,
+  and the charger pushes nothing while offline, so until #52 such an entity kept its last value
+  through an outage. `charger_available()` in the same module is the shared predicate, and
+  `entities.py::available` checks the same two flags per entity, at debug level. The monitor is
+  started in `async_setup_entry`. Its cancel callable is stored in
   `runtime_data.connection_monitor_cancel` and invoked on unload.
 
 ### Supporting older and newer Home Assistant releases: `compat.py`

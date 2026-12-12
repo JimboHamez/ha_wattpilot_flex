@@ -24,6 +24,16 @@ for attribution.
   units). The page is split into an overview and one image per entity card, so the entity rows
   stay readable on a phone.
 
+### Fixed
+- Entities now go unavailable when the charger connection is lost, and come back when it returns
+  (#52). Until now, an entity updated by the charger's pushes kept showing its last value through
+  an outage, because the charger sends nothing while it is offline and the entity never checked
+  the connection again. The connection is now checked every 5 seconds instead of every 30, so
+  entities go unavailable within about 5 seconds of the integration noticing the loss. A
+  connection that dies without closing is noticed by the WebSocket keepalive, within about 40
+  seconds. The `disconnect_charger` action now also makes the entities unavailable, as its
+  description says, and short drops are now logged too.
+
 ## [1.1.0] - 2026-11-03
 
 The first release since the integration joined the HACS default catalog. Setup screens, entity
