@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 pytest.importorskip("wattpilot_api", reason="integration import unavailable")
+from homeassistant.components.update import UpdateEntity
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
@@ -544,33 +545,87 @@ async def test_update_reports_unsortable_versions(make_charger, caplog):
     charger = make_charger(props={"fwv": "38.5", "onv": ["38.5"], "typ": "m", "var": 11})
     entity = _update_entity(charger)
 
-    with (
-        caplog.at_level(logging.ERROR, logger="custom_components.wattpilot_flex.update"),
-        patch.object(entity, "_get_versions_dict", return_value={"not-a-version": "x"}),
-    ):
-        assert entity._update_available_versions(["x"], True) == entity._dummy_version
-        assert entity._update_available_versions(["x"]) is None
-
-    assert any(r.levelno == logging.ERROR for r in caplog.records)
-
-
-async def test_update_version_cleanup_failure_is_logged(make_charger, caplog):
-    """A version list that cannot be parsed at all is logged, not raised."""
-    charger = make_charger(props={"fwv": "38.5", "onv": ["38.5"], "typ": "m", "var": 11})
-    entity = _update_entity(charger)
-
     with caplog.at_level(logging.ERROR, logger="custom_components.wattpilot_flex.update"):
-        assert entity._get_versions_dict([object()]) is None
+        assert entity._update_available_versions(["not a version"], True) == entity._dummy_version
+        assert entity._update_available_versions(["not a version"]) is None
 
-    assert any("_get_versions_dict failed" in r.getMessage() for r in caplog.records)
+    assert any("no offered version can be ordered" in r.getMessage() for r in caplog.records)
 
 
-async def test_update_cleans_version_names_for_sorting(make_charger):
-    """Free-form charger version names are normalised before comparison."""
+async def test_update_skips_an_unsortable_version_name(make_charger):
+    """One name that is not a version does not hide the others."""
     charger = make_charger(props={"fwv": "38.5", "typ": "m", "var": 11})
     entity = _update_entity(charger)
 
-    assert entity._get_versions_dict(["V1.2.3-beta4"]) == {"1.2.3beta4": "V1.2.3-beta4"}
+    assert entity._update_available_versions(["garbage", "40.1", "38.5"]) == "40.1"
+
+
+async def test_update_version_failure_is_logged(make_charger, caplog):
+    """An unexpected failure while ordering versions is logged, not raised."""
+    charger = make_charger(props={"fwv": "38.5", "onv": ["38.5"], "typ": "m", "var": 11})
+    entity = _update_entity(charger)
+
+    with (
+        caplog.at_level(logging.ERROR, logger="custom_components.wattpilot_flex.update"),
+        patch("custom_components.wattpilot_flex.update.parse_firmware_version", side_effect=RuntimeError("boom")),
+    ):
+        assert entity._update_available_versions(["38.5"], True) == entity._dummy_version
+        assert entity._update_available_versions(["38.5"]) is None
+
+    assert any("_update_available_versions failed: boom" in r.getMessage() for r in caplog.records)
+
+
+async def test_update_keeps_the_chargers_version_names(make_charger):
+    """The newest version is chosen by its parsed value but shown as the charger names it."""
+    charger = make_charger(props={"fwv": "V1.2.2", "onv": ["V1.2.2", "V1.2.3-beta4"], "typ": "m", "var": 11})
+    entity = _update_entity(charger)
+
+    assert entity._attr_latest_version == "V1.2.3-beta4"
+
+
+async def test_update_release_candidate_is_up_to_date(make_charger):
+    """A release candidate is not offered as an update to itself.
+
+    The installed name carries a git-describe hash the offered name does not,
+    and Home Assistant's own comparison cannot order it: it reported an update.
+    These are the names a Flex on 44.0-rc1 reported.
+    """
+    charger = make_charger(props={"fwv": "44.0-rc1-4-g065980e095", "onv": "44.0-rc1-4", "typ": "m", "var": 22})
+    entity = _update_entity(charger)
+
+    assert entity._attr_installed_version == "44.0-rc1-4-g065980e095"
+    assert entity._attr_latest_version == "44.0-rc1-4"
+    assert entity.state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    ("installed", "offered", "expected"),
+    [
+        ("44.0-rc1-4-g065980e095", "44.0-rc1-5", STATE_ON),
+        ("44.0-rc1-4-g065980e095", "44.0", STATE_ON),
+        ("44.0-rc1-4-g065980e095", "43.5", STATE_OFF),
+        ("43.5", "44.0-rc1-4", STATE_ON),
+        ("44.0", "44.0-rc1-4", STATE_OFF),
+        ("43.5", "43.5", STATE_OFF),
+    ],
+)
+async def test_update_orders_release_candidates(make_charger, installed, offered, expected):
+    """An update is reported only for an offered version newer than the installed one."""
+    charger = make_charger(props={"fwv": installed, "onv": offered, "typ": "m", "var": 22})
+    entity = _update_entity(charger)
+
+    assert entity.state == expected
+
+
+async def test_update_compares_a_name_that_is_not_a_version_as_home_assistant_does(make_charger):
+    """A name the firmware parser cannot read is left to Home Assistant's comparison."""
+    charger = make_charger(props={"fwv": "38.5", "onv": ["40.1"], "typ": "m", "var": 11})
+    entity = _update_entity(charger)
+
+    with patch.object(UpdateEntity, "version_is_newer", return_value=True) as base:
+        assert entity.version_is_newer("40.1", "garbage") is True
+
+    base.assert_called_once_with("40.1", "garbage")
 
 
 async def test_update_install_triggers_the_charger(make_charger):
@@ -589,13 +644,29 @@ async def test_update_install_triggers_the_charger(make_charger):
     assert any(identifier == "oct" and value == "40.1" for identifier, value in charger.sent)
 
 
-async def test_update_install_rejects_an_unknown_version(make_charger):
+async def test_update_install_accepts_another_spelling_of_an_offered_version(make_charger):
+    """A version asked for in another spelling still writes the charger's own name."""
+    charger = make_charger(props={"fwv": "V1.2.2", "onv": ["V1.2.3-beta4"], "typ": "m", "var": 11})
+    entity = _update_entity(charger)
+    charger.connected = False
+
+    async def _reconnect(_seconds):
+        charger.connected = True
+
+    with patch("custom_components.wattpilot_flex.update.asyncio.sleep", new=_reconnect):
+        await entity.async_install("1.2.3b4", backup=False)
+
+    assert ("oct", "V1.2.3-beta4") in [(identifier, value) for identifier, value in charger.sent]
+
+
+@pytest.mark.parametrize("version", ["99.9", "garbage"])
+async def test_update_install_rejects_an_unknown_version(make_charger, version):
     """A version the charger does not offer is refused before writing."""
     charger = make_charger(props={"fwv": "38.5", "onv": ["38.5"], "typ": "m", "var": 11})
     entity = _update_entity(charger)
 
     with pytest.raises(ServiceValidationError) as err:
-        await entity.async_install("99.9", backup=False)
+        await entity.async_install(version, backup=False)
 
     assert err.value.translation_key == "update_unknown_version"
     assert charger.sent == []

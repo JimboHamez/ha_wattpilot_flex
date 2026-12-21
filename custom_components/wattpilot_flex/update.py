@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from typing import TYPE_CHECKING, Any, Final
-
-from packaging.version import Version
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.const import CONF_TIMEOUT
@@ -16,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from .catalog import async_setup_catalog_entities
 from .const import DEFAULT_TIMEOUT, DOMAIN
 from .entities import ChargerPlatformEntity
+from .firmware import parse_firmware_version
 from .models import entry_config
 from .utils import GetChargerProp
 
@@ -54,7 +52,9 @@ class ChargerUpdate(ChargerPlatformEntity, UpdateEntity):
     def _init_platform_specific(self) -> None:
         """Platform specific init actions."""
         _LOGGER.debug("%s - %s: _init_platform_specific", self._charger_id, self._identifier)
-        self._available_versions: dict[str, str] = {}
+        # The version names the charger offers, exactly as it reports them: the
+        # name shown as latest_version is also the one written back on install.
+        self._available_versions: list[str] = []
         self._identifier_installed = self._entity_cfg.get("id_installed")
         self._identifier_trigger = self._entity_cfg.get("id_trigger", None)
         self._identifier_status = self._entity_cfg.get("id_status", None)
@@ -69,8 +69,18 @@ class ChargerUpdate(ChargerPlatformEntity, UpdateEntity):
         #    self._attr_supported_features |= UpdateEntityFeature.PROGRESS
         _LOGGER.debug("%s - %s: _init_platform_specific complete", self._charger_id, self._identifier)
 
-    def _update_available_versions(self, v_list: Any = None, return_latest: bool = False) -> Any:
-        """Get the latest update version of available versions."""
+    def _update_available_versions(self, v_list: Any = None, return_latest: bool = False) -> str | None:
+        """Record the versions the charger offers and return the newest.
+
+        Args:
+            v_list: The offered version names, a single name, or None to read
+                them from the charger.
+            return_latest: Return the dummy version instead of None when no
+                offered name can be ordered.
+
+        Returns:
+            The newest offered version name, as the charger reports it.
+        """
         _LOGGER.debug("%s - %s: _update_available_versions", self._charger_id, self._identifier)
         try:
             if v_list is None:
@@ -81,13 +91,25 @@ class ChargerUpdate(ChargerPlatformEntity, UpdateEntity):
                 v_list = [self._dummy_version]
             elif not isinstance(v_list, list):
                 v_list = [v_list]
-            self._available_versions = self._get_versions_dict(v_list) or {}
-            latest = list(self._available_versions.keys())
-            latest.sort(key=Version)
-            return latest[-1]
+            self._available_versions = [str(v) for v in v_list]
+            # Order by the parsed version but keep the charger's own name: a
+            # release candidate's "44.0-rc1-4" must stay comparable with the
+            # "44.0-rc1-4-g065980e095" it reports as installed (see version_is_newer).
+            ordered = [
+                (parsed, v) for v in self._available_versions if (parsed := parse_firmware_version(v)) is not None
+            ]
+            if not ordered:
+                _LOGGER.error(
+                    "%s - %s: _update_available_versions: no offered version can be ordered: %s",
+                    self._charger_id,
+                    self._identifier,
+                    self._available_versions,
+                )
+                return self._dummy_version if return_latest else None
+            return max(ordered, key=lambda item: item[0])[1]
         except Exception as e:
             _LOGGER.exception(
-                "%s - %s: _get_versions_dict failed: %s (%s.%s)",
+                "%s - %s: _update_available_versions failed: %s (%s.%s)",
                 self._charger_id,
                 self._identifier,
                 str(e),
@@ -98,35 +120,44 @@ class ChargerUpdate(ChargerPlatformEntity, UpdateEntity):
                 return self._dummy_version
             return None
 
-    def _get_versions_dict(self, v_list: list[str]) -> dict[str, str] | None:
-        """Create a dict with clean and named versions."""
-        _LOGGER.debug("%s - %s: _get_versions_dict", self._charger_id, self._identifier)
-        try:
-            # Map a cleaned, PEP 440-parseable version onto the raw charger
-            # version string. The charger reports free-form names (e.g.
-            # "V1.2.3-beta4"); strip the "v"/"version" prefix and any trailing
-            # junk down to "1.2.3beta4" so packaging.version.Version can sort
-            # them, while keeping the original name to send back on install.
-            versions = {}
-            for v in v_list:
-                c = (v.lower()).replace("x", "0")
-                c = re.sub(
-                    r"^(v|ver|vers|version)*\s*\.*\s*([0-9.x]*)\s*-?\s*((alpha|beta|dev|rc|post|a|b|release)+[0-9]*)?\s*.*$",
-                    r"\2\3",
-                    c,
-                )
-                versions[c] = v
-            return versions
-        except Exception as e:
-            _LOGGER.exception(
-                "%s - %s: _get_versions_dict failed: %s (%s.%s)",
-                self._charger_id,
-                self._identifier,
-                str(e),
-                e.__class__.__module__,
-                type(e).__name__,
-            )
+    def _resolve_version(self, version: str) -> str | None:
+        """Return the offered version name that ``version`` stands for.
+
+        Args:
+            version: The version asked for: the charger's own name, or any
+                spelling of the same version (``40.1``, ``V40.1``).
+
+        Returns:
+            The name to write to the charger, or None if it does not offer it.
+        """
+        if version in self._available_versions:
+            return version
+        wanted = parse_firmware_version(version)
+        if wanted is None:
             return None
+        return next((v for v in self._available_versions if parse_firmware_version(v) == wanted), None)
+
+    def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
+        """Return True if latest_version is newer than installed_version.
+
+        Home Assistant's own comparison cannot order a release candidate's
+        installed name ("44.0-rc1-4-g065980e095") at all, and an update entity
+        that cannot compare its versions reports an update. Both names are
+        compared as the charger's firmware versions instead, falling back to
+        Home Assistant's comparison only for a name that is not one.
+
+        Args:
+            latest_version: The newest version the charger offers.
+            installed_version: The version the charger runs.
+
+        Returns:
+            True if the offered version is newer than the installed one.
+        """
+        latest = parse_firmware_version(latest_version)
+        installed = parse_firmware_version(installed_version)
+        if latest is None or installed is None:
+            return super().version_is_newer(latest_version, installed_version)
+        return latest > installed
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
         """Trigger update install."""
@@ -140,7 +171,7 @@ class ChargerUpdate(ChargerPlatformEntity, UpdateEntity):
                     translation_key="update_no_version",
                     translation_placeholders={"entity": str(self.entity_id)},
                 )
-            v_name = self._available_versions.get(version, None)
+            v_name = self._resolve_version(version)
             if v_name is None:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,

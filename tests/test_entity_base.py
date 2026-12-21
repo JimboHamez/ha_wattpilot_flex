@@ -62,6 +62,43 @@ def test_firmware_gate_compares_against_the_charger_firmware(make_charger, test,
     assert entity._init_failed is not supported
 
 
+@pytest.mark.parametrize(
+    ("test", "supported"),
+    [
+        (">=41.7", True),
+        (">=38.5", True),
+        ("<=40.7", False),
+        ("<38.5", False),
+        # A release candidate comes before the release it leads to.
+        (">=44.0", False),
+        ("<44.0", True),
+    ],
+)
+def test_firmware_gate_reads_a_release_candidate(make_charger, test, supported):
+    """A release candidate's git-describe name gates like any other version.
+
+    It is the name a Flex on 44.0-rc1 reported, which packaging rejects outright:
+    until it was parsed, every firmware-gated entity failed to set up.
+    """
+    charger = make_charger(props=dict(BASE_PROPS), firmware="44.0-rc1-4-g065980e095")
+    entity = _build(charger, firmware=test)
+
+    assert entity._fw_supported is supported
+    assert entity._init_failed is not supported
+
+
+def test_firmware_gate_with_an_unparseable_firmware(make_charger, caplog):
+    """A firmware name that is not a version fails the gate, logged rather than raised."""
+    charger = make_charger(props=dict(BASE_PROPS), firmware="not a version")
+
+    with caplog.at_level(logging.ERROR, logger="custom_components.wattpilot_flex.entities"):
+        entity = _build(charger, firmware=">=38.0")
+
+    assert entity._fw_supported is False
+    assert any("Cannot parse Charger firmware version: not a version" in r.getMessage() for r in caplog.records)
+    assert not any("__init__ failed" in r.getMessage() for r in caplog.records)
+
+
 def test_firmware_gate_rejects_an_unknown_operator(make_charger, caplog):
     """A test string with no comparison prefix disables the entity."""
     charger = make_charger(props=dict(BASE_PROPS), firmware="38.5")

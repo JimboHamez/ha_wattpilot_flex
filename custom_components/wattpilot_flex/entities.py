@@ -16,6 +16,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.util import slugify
 
 from .const import CONF_CONNECTION, CONF_LOCAL, DEFAULT_NAME, DOMAIN
+from .firmware import parse_firmware_version
 from .models import entry_config
 from .utils import (
     GetChargerProp,
@@ -290,25 +291,36 @@ class ChargerPlatformEntity(Entity):
         fw_tst = self._entity_cfg.get("firmware", None)
         if fw_tst is None:
             return True
-        fw = getattr(self._charger, "firmware", GetChargerProp(self._charger, "onv", None))
-        if fw is None:
+        raw_fw = getattr(self._charger, "firmware", GetChargerProp(self._charger, "onv", None))
+        if raw_fw is None:
             _LOGGER.error(
                 "%s - %s: _check_firmware_supported: Cannot identify Charger firmware: %s",
                 self._charger_id,
                 self._identifier,
-                fw,
+                raw_fw,
+            )
+            return False
+        # Not Version(raw_fw): a release candidate reports a git-describe name
+        # ("44.0-rc1-4-g065980e095") that PEP 440 rejects; see firmware.py.
+        fw = parse_firmware_version(raw_fw)
+        if fw is None:
+            _LOGGER.error(
+                "%s - %s: _check_firmware_supported: Cannot parse Charger firmware version: %s",
+                self._charger_id,
+                self._identifier,
+                raw_fw,
             )
             return False
         if fw_tst[:2] == ">=":
-            v = Version(fw) >= Version(fw_tst[2:])
+            v = fw >= Version(fw_tst[2:])
         elif fw_tst[:2] == "<=":
-            v = Version(fw) <= Version(fw_tst[2:])
+            v = fw <= Version(fw_tst[2:])
         elif fw_tst[:2] == "==":
-            v = Version(fw) == Version(fw_tst[2:])
+            v = fw == Version(fw_tst[2:])
         elif fw_tst[:1] == ">":
-            v = Version(fw) > Version(fw_tst[1:])
+            v = fw > Version(fw_tst[1:])
         elif fw_tst[:1] == "<":
-            v = Version(fw) < Version(fw_tst[1:])
+            v = fw < Version(fw_tst[1:])
         else:
             _LOGGER.error(
                 "%s - %s: _check_firmware_supported: Invalid firmware version test string: %s",
@@ -321,7 +333,7 @@ class ChargerPlatformEntity(Entity):
             "%s - %s: _check_firmware_supported complete (%s%s -> %s)",
             self._charger_id,
             self._identifier,
-            fw,
+            raw_fw,
             fw_tst,
             v,
         )

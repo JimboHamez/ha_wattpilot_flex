@@ -10,6 +10,19 @@ for attribution.
 
 ## [Unreleased]
 
+### Fixed
+- A charger on release-candidate firmware no longer loses its firmware-gated entities or shows
+  an update to the firmware it already runs. A release candidate names its installed firmware
+  in `git describe` form, such as `44.0-rc1-4-g065980e095` (a Wattpilot Flex on 44.0-rc1), and
+  offers itself as `44.0-rc1-4`. The version parser rejected the first form, so every entity
+  limited to some firmware versions failed to set up, among them *Boost*, *Boost type* and
+  *Boost discharges until*, each with an `Invalid version` error in the log. The update entity
+  could not compare the two names either, and Home Assistant reports an update whenever a
+  comparison fails. Both now read the charger's version names the same way, ignoring the build
+  hash, so a release candidate counts as up to date with itself. The update entity also shows
+  the latest version as the charger names it (`44.0-rc1-4`, not `44.0rc1`), and installing a
+  specific version accepts either spelling.
+
 ## [1.2.0b1] - 2026-12-12
 
 A pre-release for testing, raised by #50. It adds a *Charging Permission* binary sensor and makes
