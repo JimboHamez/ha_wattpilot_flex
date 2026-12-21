@@ -15,6 +15,14 @@ pyyaml>=5.3.0
 # Home Assistant itself is heavy; pull it via the community test helper which
 # also provides HA pytest fixtures for future full-integration tests.
 pytest-homeassistant-custom-component
+# Home Assistant pins habluetooth exactly (7.1.2 in 2026.10.4), but only in its
+# own package_constraints.txt, which pip does not apply. Through
+# home-assistant-bluetooth it asks for just habluetooth>=4.0, so a fresh
+# install takes the newest. habluetooth 10.0.0 (2026-12-20) removed
+# habluetooth.util.recover_adapter, which the plugin above (0.13.375) patches in
+# a fixture every hass test uses: every such test then errors at setup. Drop
+# this once the plugin stops patching it.
+habluetooth<10
 wattpilot-api>=1.4.0
 aiofiles>=23.2.1
 packaging>=24.0

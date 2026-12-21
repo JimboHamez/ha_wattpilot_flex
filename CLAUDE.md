@@ -77,7 +77,7 @@ There is no build step (it is an HA custom component, copied into `config/custom
     load); validate the data-driven entity catalogs and manifest/const consistency.
   - Everything else imports the integration (pulling in Home Assistant and the `wattpilot-api`
     client) and skips cleanly if those deps are absent. Roughly by target: `test_init.py` (entry
-    setup/teardown and every failure branch), `test_utils.py`, `test_services.py`,
+    setup/teardown and every failure branch), `test_utils.py`, `test_firmware.py`, `test_services.py`,
     `test_entity_base.py` (gating, availability, poll/push), `test_platform_setup.py` (the shared
     per-platform setup skeleton, parametrized over all seven), `test_platform_entities.py` (what each
     platform does with a value), `test_config_flow.py` / `test_options_flow.py`,
@@ -513,7 +513,7 @@ to the Default / Eco / Next Trip modes shown in `select.yaml`.
 | `ct` | Selected car profile |
 | `trx` | Active transaction chip/card — 1-based over the ten slots (1 = slot 0). Read twice: as the slot number ("ID Chip Current") and, through `value_props`, as that slot's name ("ID Chip Current Name"). Also the "Authenticate" button |
 | `rst` | Restart the charger (button) |
-| `onv` | Firmware — drives the `update` platform |
+| `onv` | Newest offered firmware (`ocu` lists every offered one, `fwv` is the installed one) — drives the `update` platform. A release candidate names itself in `git describe` form: `fwv` `44.0-rc1-4-g065980e095`, `onv` `44.0-rc1-4` (a Flex on 44.0-rc1, 2026-12). PEP 440 rejects the hash, so parse firmware names with `firmware.py::parse_firmware_version`, never `Version()` directly |
 
 ### PV surplus / battery / pricing (writable config)
 | Code | Meaning |
@@ -589,7 +589,9 @@ to the Default / Eco / Next Trip modes shown in `select.yaml`.
   (the YAML headers link it). Note some codes used here (`ftt`, `fte`, `cae`, `cak`, `psm`, …) are
   Fronius-specific and absent from that doc — see the property-codes section above.
 - Firmware/variant/connection gating strings in YAML: firmware uses comparison prefixes
-  (`>=`, `<=`, `==`, `<`, `>`) against the charger firmware version; `variant` is `11`/`22`;
+  (`>=`, `<=`, `==`, `<`, `>`) against the charger firmware version, as read by
+  `firmware.py::parse_firmware_version` (so a release candidate sorts before its release:
+  `44.0-rc1-4` fails `>=44.0`); `variant` is `11`/`22`;
   `connection` is `local`/`cloud`.
 - User-facing strings live in `strings.json` (the English source) and `translations/`: `en.json`
   (identical to `strings.json`), `de.json`, and `fr.json` / `it.json` / `nl.json`. The last three
