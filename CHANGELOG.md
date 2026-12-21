@@ -10,6 +10,20 @@ for attribution.
 
 ## [Unreleased]
 
+## [1.2.0b2] - 2026-12-21
+
+A second pre-release for testing. It fixes chargers on release-candidate firmware, where the
+firmware update entity offered the firmware already installed and the battery-boost and PV-battery
+settings were missing. Everything in 1.2.0b1 is included. Checked on a Wattpilot Flex Home 22 kW
+running firmware 44.0-rc1. To install it, open the repository in HACS, choose *Redownload* (or
+*Download*) and pick `v1.2.0b2` under *Need a different version?*, or turn on the repository's
+pre-release switch so that HACS offers betas. Nothing to do when updating.
+
+### Changed
+- Tests: `requirements_test.txt` keeps `habluetooth` below 10 (#56). Version 10 removed a function
+  the Home Assistant test plugin patches, which broke every Home Assistant test on Python 3.14.
+  It affects only the test suite.
+
 ### Fixed
 - A charger on release-candidate firmware no longer loses its firmware-gated entities or shows
   an update to the firmware it already runs. A release candidate names its installed firmware
@@ -21,7 +35,7 @@ for attribution.
   comparison fails. Both now read the charger's version names the same way, ignoring the build
   hash, so a release candidate counts as up to date with itself. The update entity also shows
   the latest version as the charger names it (`44.0-rc1-4`, not `44.0rc1`), and installing a
-  specific version accepts either spelling.
+  specific version accepts either spelling (#56).
 
 ## [1.2.0b1] - 2026-12-12
 
@@ -970,7 +984,8 @@ Assistant Integration Quality Scale.
   (services registered in `async_setup`).
 - `manifest.json`: added `integration_type` and `issue_tracker`, and sorted keys.
 
-[Unreleased]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.2.0b1...HEAD
+[Unreleased]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.2.0b2...HEAD
+[1.2.0b2]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.2.0b1...v1.2.0b2
 [1.2.0b1]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.1.0...v1.2.0b1
 [1.1.0]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/JimboHamez/ha_wattpilot_flex/compare/v1.0.0...v1.0.1
